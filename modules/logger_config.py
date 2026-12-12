@@ -3,6 +3,7 @@ import os
 import sys
 import logging
 from logging.handlers import RotatingFileHandler
+from logging import Logger
 import inspect
 from typing import List, Optional, Tuple, Union, TypeAlias
 from config import DEBUG_VERBOSE
@@ -231,9 +232,9 @@ def log_error_with_context(error: Exception, context: str = "", logger_instance=
 #                     СОЗДАНИЕ ЭКЗЕМПЛЯРОВ
 # ============================================================
 
-logger = setup_logger()
-error_logger = setup_error_logger()
-aggregated_logger = setup_aggregated_logger()
+logger: Logger = setup_logger()
+error_logger: Logger = setup_error_logger()
+aggregated_logger: Logger = setup_aggregated_logger()
 
 configure_third_party_loggers()
 

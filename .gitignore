@@ -106,3 +106,5 @@ project_context.txt
 settings.json
 *.bak.*
 *.bak
+.kg_drawers_state.json
+.kg_triples_state.json

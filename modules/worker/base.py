@@ -89,12 +89,17 @@ class Worker:
                 password=self.rabbitmq_pass
             )
             
-            self.channel = await self.connection.channel()
+            # ✅ Narrowing для Pyright
+            connection = self.connection
+            if connection is None:
+                raise Exception("Не удалось создать соединение RabbitMQ")
             
-            if self.channel is not None:
-                await self.channel.set_qos(prefetch_count=1)
-            else:
+            channel = await connection.channel()
+            if channel is None:
                 raise Exception("Не удалось создать канал RabbitMQ")
+            
+            self.channel = channel
+            await channel.set_qos(prefetch_count=1)
             
             self.redis_client = redis.Redis(
                 host=self.redis_host,
@@ -155,7 +160,9 @@ class Worker:
             if self.channel is None:
                 raise Exception("Канал не инициализирован")
             
-            queue = await self.channel.declare_queue(
+            # ✅ Narrowing для Pyright
+            channel = self.channel
+            queue = await channel.declare_queue(
                 self.rabbitmq_queue,
                 durable=True
             )

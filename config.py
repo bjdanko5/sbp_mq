@@ -79,6 +79,21 @@ def parse_float_env(var_name: str) -> float:
         raise ValueError(f"❌ {var_name}='{value}' не является числом")
 
 
+def parse_opt_int_env(var_name: str, default: int) -> int:
+    """Парсит необязательную целочисленную переменную окружения.
+
+    Аналог parse_opt_str_env для int: при отсутствии/пустом значении
+    возвращает default (не падает).
+    """
+    value = os.getenv(var_name)
+    if value is None or value.strip() == '':
+        return default
+    try:
+        return int(value.strip())
+    except ValueError:
+        raise ValueError(f"❌ {var_name}='{value}' не является целым числом")
+
+
 def parse_str_env(var_name: str) -> str:
     """Парсит обязательную строковую переменную окружения."""
     return _require_env(var_name)
@@ -208,6 +223,18 @@ SB_RETURN_URL = parse_opt_str_env('SB_RETURN_URL', 'https://testmerchant.ru/retu
 SB_MERCHANT_LOGIN = parse_opt_str_env('SB_MERCHANT_LOGIN')
 # Список ID платёжных услуг НСПК (через запятую) → nspk.paymentServiceIdList
 SB_PAYMENT_SERVICE_IDS = parse_opt_str_env('SB_PAYMENT_SERVICE_IDS')
+
+# Максимальный срок жизни QR-кода СБП — 90 дней (спека СБ register.do:
+# sessionTimeoutSecs ≤ 90 дней для СБП). Ограничение со стороны СБ.
+SBP_QR_TTL_MAX_SECS = 90 * 24 * 3600  # 7_776_000 сек
+# Время жизни QR-кода (секунды) → sessionTimeoutSecs в register.do.
+# По умолчанию — максимум СБП (90 дней); переопределяется через .env
+# (SB_QR_TTL_SECS). Если в запросе есть qrTtl (минуты, контракт 1С) —
+# он приоритетнее настройки.
+SB_QR_TTL_SECS = min(
+    parse_opt_int_env('SB_QR_TTL_SECS', SBP_QR_TTL_MAX_SECS),
+    SBP_QR_TTL_MAX_SECS,
+)
 
 # CA-бандл для TLS СБ. Сертификат ecomtest.sberbank.ru подписан РУЦ
 # Минцифры — в системном бандле certifi его нет, поэтому бандл лежит в репо.

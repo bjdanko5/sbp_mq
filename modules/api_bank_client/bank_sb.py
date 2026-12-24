@@ -66,7 +66,9 @@ class BankSB(BaseBankClient):
           requestId   -> orderNumber (номер заказа в системе Партнёра;
                         для 1С обязан быть числовым)
           amount      -> amount (копейки, полная сумма запроса)
-          qrTtl (мин) -> sessionTimeoutSecs (сек, ×60; максимум СБП — 90 дней)
+          qrTtl (мин) -> sessionTimeoutSecs (сек, ×60; максимум СБП — 90 дней;
+                        если qrTtl нет — config.SB_QR_TTL_SECS из .env,
+                        по умолчанию максимум СБП — 90 дней)
           redirectUrl -> returnUrl (редирект после оплаты)
           paymentPurpose -> description
           retailer    -> merchantLogin (логин дочернего мерчанта СБ, точка продаж)
@@ -103,8 +105,14 @@ class BankSB(BaseBankClient):
             "description": str(item.get("paymentPurpose") or "Оплата заказа"),
             "jsonParams": json_params,
         }
-        if item.get("qrTtl") is not None:
-            payload["sessionTimeoutSecs"] = int(item["qrTtl"]) * 60
+        # TTL QR-кода: qrTtl из запроса (минуты, контракт 1С) приоритетнее;
+        # иначе — настройка из конфига (по умолчанию максимум СБП — 90 дней).
+        # Без sessionTimeoutSecs действует дефолт СБ (20 мин) — не годится.
+        ttl_mins = item.get("qrTtl")
+        if ttl_mins is not None:
+            payload["sessionTimeoutSecs"] = int(ttl_mins) * 60
+        else:
+            payload["sessionTimeoutSecs"] = config.SB_QR_TTL_SECS
         # Логин дочернего мерчанта СБ (точка продаж): авторизация под
         # родительским userName/паролем; merchantLogin — дочерний мерчант.
         merchant_login = str(item.get("retailer") or config.SB_MERCHANT_LOGIN)

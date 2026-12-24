@@ -93,7 +93,7 @@ MODULES_KG = {
         ("api_bank_client", "bank_sb_status", "Сбербанк — интеграция СБ ПШ register.do завершена 24.12.2026 (боевой прогон job sb@zkh_azov@1681: 35/35 QR + 1С «ОК 35» на epay)"),
         ("api_bank_client", "bank_sb_url", "https://epay.sberbank.ru — без TEST_MODE (ecomtest не принимает боевую учётку, errorCode=5 «Доступ запрещен»)"),
         ("api_bank_client", "bank_sb_flow", "register.do → errorCode=0 → orderId + externalParams.sbpPayload (УПК-ссылка qr.nspk.ru)"),
-        ("api_bank_client", "bank_sb_mapping", "requestId→orderNumber, retailer→merchantLogin, qrTtl×60→sessionTimeoutSecs, redirectUrl→returnUrl, paymentPurpose→description, остальные поля→jsonParams"),
+        ("api_bank_client", "bank_sb_mapping", "requestId→orderNumber, retailer→merchantLogin, qrTtl×60→sessionTimeoutSecs (без qrTtl — SB_QR_TTL_SECS из конфига, дефолт 90 дней), redirectUrl→returnUrl, paymentPurpose→description, остальные поля→jsonParams"),
         ("api_bank_client", "bank_sb_throttling", "пачки по 3 + пауза 1с ≈ 6000 QR/час (латентность ~0.27с/запрос; методы ускорения — ждут доп. информации от СБ)"),
         ("api_bank_client", "bank_sb_429_retry", "429 Too Many Requests ретраится с экспоненциальной паузой (2с, 4с); прочие 4xx — без ретрая"),
         ("api_bank_client", "bank_sb_credentials_env", "SB_USERNAME/SB_PASSWORD/SB_RETURN_URL/SB_MERCHANT_LOGIN/SB_PAYMENT_SERVICE_IDS/SB_CA_BUNDLE (.env, gitignore)"),

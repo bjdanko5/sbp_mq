@@ -59,6 +59,13 @@ async def resolve_bases_for_requests(
     task_info: Dict[str, Dict[str, Any]] = {}
     for tid in unique_task_ids:
         task_data = await mq_client.get_result(tid)
+        if not task_data:
+            # Эмуляция коллбэка СБ вызывается воркером во время обработки
+            # Job — task:{task_id} ещё не сохранён (пишется только в конце,
+            # см. mq_client.save_result). Читаем краткий прогресс
+            # progress:{task_id} — записан в начале Job и содержит те же
+            # bank/base/job_id (job_processor._save_progress).
+            task_data = await mq_client.get_progress(tid)
         if task_data:
             task_info[tid] = {
                 "bank": task_data.get("bank"),

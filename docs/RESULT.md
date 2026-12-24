@@ -118,3 +118,17 @@ Redis=35, SQLite=35 удалены; job → `success/` (26,31 сек).
 
 Сквозной цикл 1С-задание → register.do → SOAP в 1С подтверждён на боевом
 хосте epay. QR зарегистрированы с TTL 90 дней (qrTtl=129600 мин).
+### 24.12.2026 ~13:49 — резолв base через Redis для СБ-эмуляции (вопрос Бориса)
+
+**Диагноз (живой тест):** `req:{rid}→task_id` в Redis работает, но
+`task:{task_id}` пишется только в конце Job → `task_info: 0` →
+постоянный SQLite-fallback.
+
+**Фикс:** `modules/callback_base.py` — шаг 2 `resolve_bases_for_requests`:
+при пустом `get_result` читать `get_progress(tid)` (progress:* пишется
+в начале Job, содержит bank/base/job_id). LSP: 0 diagnostics.
+
+**Проверка:** тест `TESTDEBUG` — до фикса `base: None`, после:
+`Найдено base: 1/1, task_info: 1` (Redis, без fallback). Воркеры
+перезапущены. Запись в `docs/pitfalls.md` (старую запись не редактировал —
+добавил новую по правилу).

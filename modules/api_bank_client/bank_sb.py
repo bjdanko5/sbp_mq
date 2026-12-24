@@ -20,6 +20,10 @@ SOAP ProcessPayload в 1С), где orderId записывается в реги
 
 При фатальной ошибке (3 неудачных попытки подряд на один запрос)
 выбрасывается FatalBankError, который прерывает обработку всего Job.
+
+Ответ 429 Too Many Requests (лимит частоты СБ) — сигнал «повтори позже»:
+ретраится с экспоненциальной паузой (2 сек, 4 сек), в отличие от прочих
+4xx, которые фиксируются как ошибка запроса без повтора.
 """
 
 import asyncio
@@ -224,6 +228,15 @@ class BankSB(BaseBankClient):
                                     response=response
                                 )
 
+                            # 429 Too Many Requests — лимит частоты СБ:
+                            # «повтори позже» → ретрай с экспоненциальной паузой
+                            if response.status_code == 429:
+                                raise httpx.HTTPStatusError(
+                                    f"Rate limited (429): {response.text[:200]}",
+                                    request=response.request,
+                                    response=response
+                                )
+
                             logger.debug(f"API банка SB POST {url} (reqId={req_id}) выполнен за {elapsed:.2f} сек{ctx}")
 
                             try:
@@ -262,12 +275,25 @@ class BankSB(BaseBankClient):
 
                         except (httpx.TimeoutException, httpx.ConnectError, httpx.HTTPStatusError) as e:
                             last_error = e
+                            # Для 429 (лимит частоты СБ) — экспоненциальная пауза
+                            # (2, 4 сек), для прочих ошибок — фиксированная RETRY_DELAY
+                            delay = RETRY_DELAY
+                            if (
+                                isinstance(e, httpx.HTTPStatusError)
+                                and e.response is not None
+                                and e.response.status_code == 429
+                            ):
+                                delay = RETRY_DELAY * attempt
+                                logger.warning(
+                                    f"[{self.bank_name}] 429 Too Many Requests "
+                                    f"для requestId={req_id}, пауза {delay} сек"
+                                )
                             logger.warning(
                                 f"[{self.bank_name}] Попытка {attempt}/{MAX_RETRIES} "
                                 f"для requestId={req_id} упала: {e}"
                             )
                             if attempt < MAX_RETRIES:
-                                await asyncio.sleep(RETRY_DELAY)
+                                await asyncio.sleep(delay)
                         except Exception as e:
                             # Другие ошибки (например, парсинг) — сразу прерываем
                             log_error_with_context(e, f"API банка {self.bank_name} POST error{ctx}")

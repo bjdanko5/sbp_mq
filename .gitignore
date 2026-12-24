@@ -108,3 +108,7 @@ settings.json
 *.bak
 .kg_drawers_state.json
 .kg_triples_state.json
+AGENTS.local.md
+.kg_sync_plan.json
+.asgrep/
+

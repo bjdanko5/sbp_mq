@@ -1,0 +1,8 @@
+{
+  "venvPath": "/var/www/html/sbp_mq_dev",
+  "venv": ".venv",
+  "extraPaths": [
+    "/home/user/.local/share/uv/tools/mempalace/lib/python3.12/site-packages"
+  ],
+  "exclude": [".venv", "venv", "**/__pycache__", ".git", "logs"]
+}

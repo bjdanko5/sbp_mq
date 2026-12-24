@@ -1,0 +1,65 @@
+wing: sbp_mq
+rooms:
+- name: sh_dev
+  description: Files from sh_dev/
+  keywords:
+  - sh_dev
+  - sh_dev
+- name: templates
+  description: Files from templates/
+  keywords:
+  - templates
+  - templates
+- name: backend
+  description: Files from models/
+  keywords:
+  - backend
+  - models
+- name: tmp
+  description: Files from tmp/
+  keywords:
+  - tmp
+  - tmp
+- name: sh_common
+  description: Files from sh_common/
+  keywords:
+  - sh_common
+  - sh_common
+- name: documentation
+  description: Files from docs/
+  keywords:
+  - documentation
+  - docs
+- name: logs
+  description: Files from logs/
+  keywords:
+  - logs
+  - logs
+- name: sh_prod
+  description: Files from sh_prod/
+  keywords:
+  - sh_prod
+  - sh_prod
+- name: static
+  description: Files from static/
+  keywords:
+  - static
+  - static
+- name: modules
+  description: Files from modules/
+  keywords:
+  - modules
+  - modules
+- name: data
+  description: Files from data/
+  keywords:
+  - data
+  - data
+- name: scripts
+  description: Files from scripts/
+  keywords:
+  - scripts
+  - scripts
+- name: general
+  description: Files that don't fit other rooms
+  keywords: []

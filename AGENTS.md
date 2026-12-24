@@ -6,7 +6,7 @@
 Не дублировать здесь — источник истины в palace (`agent/rules`).
 
 ## Warm-start (молча, один codemode-блок)
-javascript
+```javascript
 // @options: {"max_output_tokens": 600}
 const [rules, kg] = await Promise.all([
   tools.mcp__mempalace__palace_query({
@@ -24,6 +24,7 @@ return {
   rules: hits.map(h => h.text),
   facts: facts.map(f => `${f.predicate} -> ${f.object}`)
 };
+```
 
 ## Проектные правила (sbp_mq)
 ## Локальная специфика
@@ -34,27 +35,40 @@ return {
 
 После bash с перенаправлением удаляй файлы nul, если созданы.
 
-### MemPalace MCP (проектный)
-`wing = "sbp_mq"`, `agent_name = "pi"`.
+### Память — MemPalace MCP (light-режим, сервер 192.168.10.217)
 
-Поиск и граф — через `codemode` с фильтрацией (`tools.mcp__mempalace__palace_query`), короткий точный DSL-запрос:
+Единый контракт памяти для всех проектов на 192.168.10.130 (синхронизирован 24.12.2026).
+MCP `mempalace` (`~/.pi/agent/mcp.json`) запускает `mempalace-light-mcp` по ssh `p217` —
+единый palace для всех проектов. Локальный mempalace НЕ используется (локальная база
+очищена 24.12.2026): CLI `mempalace mine/sync` не запускать — только MCP-инструменты.
 
-`FIND "<запрос>" IN sbp_mq LIMIT 5`
+**Запросы** (codemode, фильтрация вывода перед return):
+- Поиск: `palace_query({ command: 'FIND "<запрос>" IN <WING> LIMIT 5' })`
+- Граф: `palace_query({ command: 'KG <сущность>' })`
+- Статус / комнаты: `palace_query({ command: 'STATUS' })`, `palace_query({ target: 'rooms' })`
 
-`KG <сущность>`
+**Дневник агента** (`agent_name: "pi"`; синтаксис проверен живьём 24.12.2026):
+- Последние записи: `palace_query({ target: 'diary_read', agent_name: 'pi', last_n: 5 })`
+- По запросу: `palace_query({ target: 'diary_read', agent_name: 'pi', query: '<запрос>' })`
+- Запись (первые 60 символов латиницей): `palace_exec({ action: 'diary_write', agent_name: 'pi', topic: '<тема>', entry: '<текст>' })`
+- НЕ `diary_search` — этот target даёт ошибку «unknown target».
+- Итоги сессий записываются в дневник (room `diary`).
 
-Дневник агента (`agent_name: "pi"`):
+**Граф знаний** — запись только через `palace_exec`:
+- `kg_add` идемпотентен (дубль = no-op), `kg_supersede`, `kg_invalidate`;
+  drawer'ы — `add_drawer` / `update_drawer` / `delete_drawer`.
+- Значения subject/predicate/object — не длиннее 128 символов (`MAX_NAME_LENGTH`).
+- Массовые drawer'ы (исходники/доки) обновлять точечно через `palace_exec` при
+  изменении файлов; `mempalace mine` не использовать (на p217 нет чекаута проектов).
 
-Чтение: `tools.mcp__mempalace__palace_query({ target: "diary_read", agent_name: "pi", query: "<запрос>" })`
-(НЕ `diary_search` — этот target даёт ошибку «unknown target»; проверено живым вызовом)
-
-Запись (первые 60 символов латиницей): `tools.mcp__mempalace__palace_exec({ action: "diary_write", agent_name: "pi", entry: "<текст>" })`
-(ключ `action`, не `target`; опционально `topic`, по умолчанию «general»)
-
-### Синхронизация графа
-Массовая: обнови `sbp_mq/CHECK_KG.py` и выполни: `cd sbp_mq && python sync_kg.py`
-
-Разовая: `cd sbp_mq && mempalace mine .`
+**Параметры проекта:**
+- wing: `sbp_mq` (общий с прод `/var/www/html/sbp_mq`); `agent_name: "pi"`
+- комнаты: modules, documentation, sh_dev, sh_common, sh_prod, api_routes,
+  code_modules, backend, data, general, templates, static, logs
+- автоматизация KG: `python3 sync_kg.py` → `.kg_sync_plan.json` (дифф против
+  `.kg_triples_state.json` / `.kg_drawers_state.json`; обрезка до 128 симв.);
+  применение по `docs/kg_sync_workflow.md` (источник фактов: `CHECK_KG.py` +
+  `kg_scanner.py` AST); после успеха обнови стейт-файлы.
 
 ### Поиск в файлах (только если LSP и palace не дали ответа)
 bash

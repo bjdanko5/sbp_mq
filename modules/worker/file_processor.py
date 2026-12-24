@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Dict, Any, List, Optional
 
 import config
-from modules.logger_config import logger
+from modules.logger_config import logger, log_error_with_context
 from modules import db
 from modules.api_bank_client import create_bank_client
 from modules.request_storage import request_storage
@@ -184,13 +184,44 @@ class FileProcessor:
                         'error': f'Ошибка перемещения в sended: {e}'
                     }
                 
-                return {
+                # ============================================================
+                # ✅ Эмуляция коллбэка СБ (банк sb): у Сбербанка нет пакетного
+                # коллбэка, поэтому результаты register.do уходят в 1С сразу —
+                # пакет requestId ↔ orderId ↔ qrPayload через callback_base
+                # (SOAP ProcessPayload). Ошибка эмуляции НЕ переводит файл
+                # в error — файл уже в sended/, а requestId остаётся в
+                # Redis/SQLite для повторной обработки.
+                # ============================================================
+                callback_error = None
+                if bank == "sb":
+                    from modules.callback_base import handle_callback_for_bank
+                    from models.schemas import PayloadItem
+                    try:
+                        raw_items = response.json()
+                        items = [PayloadItem(**item) for item in raw_items] if raw_items else []
+                        if items:
+                            cb_result = await handle_callback_for_bank("sb", items)
+                            logger.debug(
+                                f"[Worker {worker_id}] Эмуляция callback_sb выполнена "
+                                f"({len(items)} эл.): {cb_result}"
+                            )
+                    except Exception as e:
+                        callback_error = str(e)
+                        log_error_with_context(
+                            e,
+                            f"Эмуляция callback_sb ({bank}/{base}) {processing_file.name}"
+                        )
+                
+                result = {
                     'status': 'completed',
                     'filename': file_path.name,
                     'status_code': response.status_code,
                     'saved_count': saved_count,
                     'response': response.text if config.DEBUG_VERBOSE else None
                 }
+                if callback_error:
+                    result['callback_error'] = callback_error
+                return result
             else:
                 return {
                     'status': 'error',

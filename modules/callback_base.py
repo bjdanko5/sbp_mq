@@ -145,7 +145,14 @@ async def handle_callback_for_bank(bank: str, payload: list) -> Dict[str, Any]:
     for item in payload:
         base = request_to_base.get(item.requestId)
         if base:
-            base_to_payload.setdefault(base, []).append(item.model_dump())
+            item_dict = item.model_dump()
+            # СБ: ключ orderId переименовываем в orderID — 1С читает его через
+            # Стр.Свойство("orderID") для записи в регистр «СбпЗапрос»
+            # (эталон test_upk_sb/main.py build_soap_payload). У ci/vtb
+            # orderId отсутствует — поведение не меняется.
+            if item_dict.get("orderId"):
+                item_dict["orderID"] = item_dict.pop("orderId")
+            base_to_payload.setdefault(base, []).append(item_dict)
         else:
             not_found_ids.append(item.requestId)
     

@@ -6,4 +6,7 @@ class PayloadItem(BaseModel):
     model_config = ConfigDict(extra='ignore')
     requestId: str
     qrPayload: Optional[str] = None
-    errorMessage: Optional[str] = None 
+    errorMessage: Optional[str] = None
+    # orderId СБ ПШ (register.do) — для записи в регистр «СбпЗапрос» в 1С
+    # под ключом orderID (Стр.Свойство("orderID")). У ci/vtb отсутствует.
+    orderId: Optional[str] = None 

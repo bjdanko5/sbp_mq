@@ -12,16 +12,16 @@
 
 ```
 modules/api_bank_client/
-├── __init__.py     36 строк  ← публичный API
-├── base.py        107 строк  ← BaseBankClient (ABC)
-├── bank_ci.py      85 строк  ← BankCI (рабочий)
-├── bank_sb.py     101 строка ← BankSB (заглушка)
-├── bank_vtb.py     93 строки ← BankVTB (заглушка)
-├── factory.py      42 строки ← create_bank_client
-└── legacy.py       96 строк  ← APIBankClient + api_bank (используется!)
+├── __init__.py      36 строк  ← публичный API
+├── base.py         135 строк  ← BaseBankClient (ABC)
+├── bank_ci.py      140 строк  ← BankCI (рабочий)
+├── bank_sb.py      378 строк  ← BankSB (рабочий, register.do СБ ПШ)
+├── bank_vtb.py     149 строк  ← BankVTB (заглушка)
+├── factory.py       42 строки ← create_bank_client
+└── legacy.py       130 строк  ← APIBankClient + api_bank (используется!)
 ```
 
-**Итого:** 560 строк, 7 файлов.
+**Итого:** 1010 строк, 7 файлов.
 
 ---
 
@@ -37,10 +37,10 @@ modules/api_bank_client/
 | **URL** | `config.BANK_CONFIG[bank]["url"]` | `config.BANK_URLS["ci"]` (только ci!) |
 | **Банки** | `ci` / `sb` / `vtb` | только `ci` |
 | **Мультибанк** | ✅ | ❌ |
-| **Используется в пайплайне** | ❌ **нигде** | ✅ `worker/file_processor`, `routes/create_payload` |
+| **Используется в пайплайне** | ✅ `worker/file_processor` (все банки, включая `sb`) | ✅ `routes/create_payload`, `get_payload`, `stop_payload`, `stop_processor` |
 
-**Вывод:** практически весь код работает через **legacy** `api_bank`.
-Новый `create_bank_client` — **на будущее** (мультибанковость).
+**Вывод:** legacy `api_bank` используется в маршрутах; пайплайн воркера
+(`file_processor`) работает через новый `create_bank_client` (мультибанковость).
 
 План миграции — **TODO** в конце файла.
 
@@ -190,21 +190,37 @@ SOAP не имеет отношения к HTTP-запросу в банк. До
 
 ---
 
-## 🇸🇦 `bank_sb.py` — `BankSB` (заглушка)
+## 🇸🇦 `bank_sb.py` — `BankSB` (Сбербанк, СБП/УПК)
 
-⚠️ **В РАЗРАБОТКЕ.** Требует уточнения API Сбербанка.
+**Рабочий** с 24.12.2026. Флоу — `register.do` СБ ПШ; реализация по
+эталону проверенного стенда `test_upk_sb` (`docs/sberbank_flow.md` там же;
+боевой прогон 24.12.2026: job `sb@zkh_azov@1681`, 35/35 QR + SOAP в 1С «ОК 35»).
 
-**Отличия от `BankCI`:**
-- Свои заголовки: `Accept: application/json`, `User-Agent: SBP-Service/1.0`
-- Свой `callback_url` = `"/callback_sb"` (в `config.CALLBACK_URLS`)
-- `parse_response` ожидает **dict** с полем `"data"` (`{"data": ..., "meta": ...}`)
-- Проверка успеха — `status_code == 200` (не 202!)
+**URL:** `config.BANK_URLS["sb"]` = `https://epay.sberbank.ru` (боевой хост,
+**без** переключения `TEST_MODE`: ecomtest не принимает боевую учётку —
+`errorCode=5`, см. `docs/pitfalls.md`). Путь — `config.SB_REGISTER_PATH`.
 
-⚠️ **`/callback_sb` эндпоинт не реализован** — см. `routes/callback.py`
-(есть только `/callback`). Заглушка в клиенте, но callback не примется.
+**Маппинг** (`_build_register_payload`): `requestId→orderNumber`,
+`amount→amount`, `qrTtl×60→sessionTimeoutSecs`, `redirectUrl→returnUrl`,
+`paymentPurpose→description`, `retailer→merchantLogin`, остальные поля →
+`jsonParams` (+ `qrType=DYNAMIC_QR_SBP`, `sbp.scenario=C2B`).
 
-⚠️ **`BANK_URLS["sb"] = "https://sb.api.sberbank.ru/..."`** — с `"..."`,
-что **пропускается** TCP-проверкой (`bank_api.check_all_banks`).
+**Ответ** (`_parse_register_result`): `errorCode=0` → `orderId` +
+`externalParams.sbpPayload` (УПК-ссылка `https://qr.nspk.ru/...`);
+иначе — элемент с `errorMessage`. Агрегат — fake-202 со списком
+`PayloadItem` (+`orderId`).
+
+**Троттлинг:** пачки по 3 + пауза 1 с, 3 ретрая (2 с), `FatalBankError`
+прерывает Job. Замер: ~6 000 QR/час (см. расчёт в PLAN/RESULT от 24.12.2026).
+
+**Эмуляция коллбэка:** у СБ нет пакетного коллбэка — `file_processor` после
+отправки файла вызывает `callback_base.handle_callback_for_bank("sb", …)`
+(SOAP `ProcessPayload` в 1С; ключ `orderID`).
+
+**Остальное:** `send_request_patch` (блокировка QR) и маршрут
+`/callback_sb_paid` (уведомление об оплате) — **ждут ТЗ СБ**.
+Учётные данные: `SB_USERNAME`/`SB_PASSWORD` (+ fallback `SB_RETURN_URL`,
+`SB_MERCHANT_LOGIN`), CA-бандл `SB_CA_BUNDLE` (`certs/russian_trusted_root_ca.pem`).
 
 ---
 

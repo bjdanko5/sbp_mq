@@ -84,6 +84,18 @@ def parse_str_env(var_name: str) -> str:
     return _require_env(var_name)
 
 
+def parse_opt_str_env(var_name: str, default: str = '') -> str:
+    """Парсит необязательную строковую переменную окружения.
+
+    В отличие от parse_str_env не падает при отсутствии переменной —
+    для настроек, которые нужны только отдельным банкам (например SB_*).
+    """
+    value = os.getenv(var_name)
+    if value is None or value.strip() == '':
+        return default
+    return value.strip()
+
+
 # ============================================================
 #                     ПУТИ
 # ============================================================
@@ -161,7 +173,11 @@ BANK_URLS = {
         if TEST_MODE
         else "https://10.0.245.20:443/ivolga-api/qr-code"
     ),
-    "sb": "https://sb.api.sberbank.ru/...",   # TODO: уточнить
+    # СБ без переключения TEST_MODE: у СБ ПШ нет локального мока, а тестовый
+    # контур ecomtest.sberbank.ru не принимает боевую учётку мерчанта
+    # (errorCode=5 «Доступ запрещен»). Стенд test_upk_sb проверен на epay
+    # (боевой хост) — используется он же (решение Бориса, 24.12.2026).
+    "sb": "https://epay.sberbank.ru",
     "vtb": "https://api.vtb.ru/..."           # TODO: уточнить
 }
 
@@ -169,8 +185,39 @@ BANK_URLS = {
 CALLBACK_URLS = {
     "ci": "/callback",
     "sb": "/callback_sb",
-    "vtb": "/callback_vtb"
+    "vtb": "/callback_vtb",
+    "sb_paid": "/callback_sb_paid"
 }
+
+# ============================================================
+#                     НАСТРОЙКИ СБЕРБАНКА (СБ ПШ / СБП-УПК)
+# ============================================================
+# Эталон — стенд test_upk_sb (проверен боевой вызов register.do 24.12.2026,
+# docs/sberbank_flow.md в тестовом репозитории). Флоу: register.do →
+# orderId + externalParams.sbpPayload (УПК-ссылка https://qr.nspk.ru/...).
+
+SB_REGISTER_PATH = "/ecomm/gw/partner/api/v1/register.do"
+SB_STATUS_PATH = "/ecomm/gw/partner/api/v1/getOrderStatusExtended.do"
+
+# Учётная запись родительского мерчанта ПШ (авторизация userName/password)
+SB_USERNAME = parse_opt_str_env('SB_USERNAME')
+SB_PASSWORD = parse_opt_str_env('SB_PASSWORD')
+# Fallback returnUrl (редирект после оплаты), если в запросе нет redirectUrl
+SB_RETURN_URL = parse_opt_str_env('SB_RETURN_URL', 'https://testmerchant.ru/return')
+# Fallback-логин дочернего мерчанта СБ, если в запросе нет retailer
+SB_MERCHANT_LOGIN = parse_opt_str_env('SB_MERCHANT_LOGIN')
+# Список ID платёжных услуг НСПК (через запятую) → nspk.paymentServiceIdList
+SB_PAYMENT_SERVICE_IDS = parse_opt_str_env('SB_PAYMENT_SERVICE_IDS')
+
+# CA-бандл для TLS СБ. Сертификат ecomtest.sberbank.ru подписан РУЦ
+# Минцифры — в системном бандле certifi его нет, поэтому бандл лежит в репо.
+# Пустая строка в .env → системный дефолт (True).
+_SB_CA_DEFAULT = os.path.join(BASE_DIR, "certs", "russian_trusted_root_ca.pem")
+SB_CA_BUNDLE = (
+    parse_opt_str_env('SB_CA_BUNDLE', _SB_CA_DEFAULT)
+    if os.path.exists(_SB_CA_DEFAULT)
+    else parse_opt_str_env('SB_CA_BUNDLE')
+)
 
 DEBUG_VERBOSE = parse_bool_env('DEBUG_VERBOSE')
 REQUEST_TIMEOUT = parse_float_env('REQUEST_TIMEOUT')
@@ -198,6 +245,7 @@ BANK_CONFIG = {
         "sbp_root": SBP_ROOT["sb"],
         "callback_url": CALLBACK_URLS["sb"],
         "verify_ssl": True,
+        "ca_bundle": SB_CA_BUNDLE,
         "api_class": "BankSB"
     },
     "vtb": {

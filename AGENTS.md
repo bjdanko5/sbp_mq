@@ -8,7 +8,7 @@
 ## Warm-start (молча, один codemode-блок)
 ```javascript
 // @options: {"max_output_tokens": 600}
-const [rules, kg] = await Promise.all([
+const settled = await Promise.allSettled([
   tools.mcp__mempalace__palace_query({
     command: 'FIND "agent rules style tool priority encoding" IN agent/rules LIMIT 5'
   }),
@@ -16,11 +16,19 @@ const [rules, kg] = await Promise.all([
     command: 'KG agent'
   })
 ]);
-
-const hits = rules?.content?.[0]?.text ? JSON.parse(rules.content[0].text)?.results : [];
-const facts = kg?.content?.[0]?.text ? JSON.parse(kg.content[0].text)?.facts : [];
-
+const [rulesR, kgR] = settled;
+if (rulesR.status === 'rejected' && kgR.status === 'rejected') {
+  return {
+    warmStart: 'FAILED',
+    note: 'palace недоступен (217/ssh/MCP) — действуй по fallback-разделам этого AGENTS.md («Память», правила проекта); после починки palace повтори warm-start',
+    errors: [String(rulesR.reason).slice(0, 150), String(kgR.reason).slice(0, 150)]
+  };
+}
+const parse = r => (r?.content?.[0]?.text ? JSON.parse(r.content[0].text) : {});
+const hits = rulesR.status === 'fulfilled' ? (parse(rulesR.value).results ?? []) : [];
+const facts = kgR.status === 'fulfilled' ? (parse(kgR.value).facts ?? []) : [];
 return {
+  warmStart: (rulesR.status === 'fulfilled' && kgR.status === 'fulfilled') ? 'OK' : 'PARTIAL',
   rules: hits.map(h => h.text),
   facts: facts.map(f => `${f.predicate} -> ${f.object}`)
 };
@@ -35,7 +43,17 @@ return {
 
 После bash с перенаправлением удаляй файлы nul, если созданы.
 
+### Скриншоты — нужен только текст
+Не пастить в чат: картинка остаётся в транскрипте, vision-токены (~1–2K за 1080p) платятся на каждом запросе сессии. Дать агенту путь к файлу → `~/.local/bin/ocr-gate <file>` (tesseract rus+eng + предобработка gray+bin + 2x-апскейл для мелких + авто-проверка уверенности; установлен на 130 и 217): exit 0 → текст в выводе, готово; exit 1 / status=LOW → fallback: отправить картинку модели один раз, текст сохранить в файл/drawer. Порог уверенности: 75 (второй аргумент — свой).
+
+### Флоу агентов
+По триггеру «Дальше флоу» / «Старт флоу» / «Флоу <N>» — прочитать
+`docs/agent_flows.md` и следовать ему (Флоу 0 планирование / Флоу 1 исполнение).
+Без триггера документ не читать.
+
 ### Память — MemPalace MCP (light-режим, сервер 192.168.10.217)
+
+> **FALLBACK-бэкап** (решение Бориса, 26.12.2026): раздел намеренно дублирует palace `agent/rules` — страховка при недоступности palace (217/ssh/MCP). Штатный источник истины — palace (warm-start); если warm-start упал (FAILED) — действуй по этому разделу. Дедупликацию не делать.
 
 Единый контракт памяти для всех проектов на 192.168.10.130 (синхронизирован 24.12.2026).
 MCP `mempalace` (`~/.pi/agent/mcp.json`) запускает `mempalace-light-mcp` по ssh `p217` —
